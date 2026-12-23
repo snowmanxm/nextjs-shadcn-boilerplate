@@ -1,6 +1,6 @@
-# Admin Frontend Rules (Next.js + React + Tailwind)
+# Frontend Rules (Next.js + React + Tailwind)
 
-Version: 2026-07-03
+Version: 2026-12-23
 Applies to: `src/**/*.ts`, `src/**/*.tsx`
 
 ## Next.js architecture
@@ -68,4 +68,4 @@ import { Dialog } from '@/components/ui';
 
 - MUST avoid shipping unnecessary client JavaScript.
 - SHOULD keep large tables paginated, virtualized, or server-filtered where practical.
-- SHOULD defer non-critical work until primary admin content is interactive.
+- SHOULD defer non-critical work until primary content is interactive.

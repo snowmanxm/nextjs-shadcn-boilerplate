@@ -3,13 +3,12 @@ node_modules
 .git
 .gitignore
 .env*
+gha-creds-*.json
+**/gha-creds-*.json
 *.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-
-# Mobile workspace (excluded entirely)
-mobile/
 
 # Documentation and configs
 docs/
@@ -41,7 +40,6 @@ jest.config.js
 
 # Build artifacts
 .next/
-web/.next/cache
 dist/
 build/
 

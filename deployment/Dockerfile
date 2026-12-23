@@ -1,133 +1,51 @@
-# ============================================
-# Builder Stage - Install deps and build app
-# ============================================
-FROM node:jod-alpine AS builder
+# syntax=docker/dockerfile:1.7
 
-ARG AUTH_SECRET
-ARG AUTH_URL
-ARG LIVEKIT_AGENT_NAME
-ARG LIVEKIT_API_KEY
-ARG LIVEKIT_API_SECRET
-ARG LIVEKIT_URL
-ARG NEXT_PUBLIC_BACKEND_API_URL
-ARG NEXT_PUBLIC_CDN_URL
-ARG NEXT_PUBLIC_FIREBASE_CONFIG
-ARG NEXT_PUBLIC_INTERCOM_APP_ID
-ARG NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN
-ARG NEXT_PUBLIC_SITE_URL
-ARG NEXT_PUBLIC_WHATSAPP_FEATURES_ENABLED
-ARG NEXT_PUBLIC_INVITATION_CODE_ENABLED
-ARG NODE_ENV
-ARG MICROSOFT_IDENTITY_ASSOCIATION
-
-ENV AUTH_SECRET=${AUTH_SECRET} \
-  AUTH_URL=${AUTH_URL} \
-  LIVEKIT_AGENT_NAME=${LIVEKIT_AGENT_NAME} \
-  LIVEKIT_API_KEY=${LIVEKIT_API_KEY} \
-  LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET} \
-  LIVEKIT_URL=${LIVEKIT_URL} \
-  NEXT_PUBLIC_BACKEND_API_URL=${NEXT_PUBLIC_BACKEND_API_URL} \
-  NEXT_PUBLIC_CDN_URL=${NEXT_PUBLIC_CDN_URL} \
-  NEXT_PUBLIC_FIREBASE_CONFIG=${NEXT_PUBLIC_FIREBASE_CONFIG} \
-  NEXT_PUBLIC_INTERCOM_APP_ID=${NEXT_PUBLIC_INTERCOM_APP_ID} \
-  NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN=${NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN} \
-  NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL} \
-  NEXT_PUBLIC_WHATSAPP_FEATURES_ENABLED=${NEXT_PUBLIC_WHATSAPP_FEATURES_ENABLED} \
-  NEXT_PUBLIC_INVITATION_CODE_ENABLED=${NEXT_PUBLIC_INVITATION_CODE_ENABLED} \
-  NODE_ENV=${NODE_ENV} \
-  MICROSOFT_IDENTITY_ASSOCIATION=${MICROSOFT_IDENTITY_ASSOCIATION}
-
+FROM node:krypton-alpine AS dependencies
 WORKDIR /app
 
-# Install dependencies for native modules if needed
 RUN apk add --no-cache libc6-compat python3 \
   && ln -sf python3 /usr/bin/python
 
-# Copy package files for dependency installation
-COPY package.json yarn.lock tsconfig.base.json ./
-COPY shared ./shared
-COPY web ./web
-COPY scripts/sync-agent-rules.py ./scripts/sync-agent-rules.py
-COPY .ai ./.ai
+COPY package.json yarn.lock ./
+RUN HUSKY=0 yarn install --frozen-lockfile && \
+  yarn cache clean
 
-# Modify workspaces to exclude mobile dependencies
-RUN node -e "const pkg=require('./package.json'); pkg.workspaces=['web','shared']; require('fs').writeFileSync('./package.json', JSON.stringify(pkg, null, 2));"
-
-# Install all dependencies (including devDependencies for build)
-RUN yarn install --frozen-lockfile --production=false && \
-    yarn cache clean
-
-# Copy source code
-
-# Build Next.js application
-ENV NODE_ENV=production
-ENV NEXT_TELEMETRY_DISABLED=1
-
-RUN yarn web:build
-
-# ============================================
-# Production Stage - Minimal runtime image
-# ============================================
-FROM node:jod-alpine AS production
-
-ARG AUTH_SECRET
-ARG AUTH_URL
-ARG LIVEKIT_AGENT_NAME
-ARG LIVEKIT_API_KEY
-ARG LIVEKIT_API_SECRET
-ARG LIVEKIT_URL
-ARG NEXT_PUBLIC_BACKEND_API_URL
-ARG NEXT_PUBLIC_CDN_URL
-ARG NEXT_PUBLIC_FIREBASE_CONFIG
-ARG NEXT_PUBLIC_INTERCOM_APP_ID
-ARG NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN
-ARG NEXT_PUBLIC_SITE_URL
-ARG NEXT_PUBLIC_WHATSAPP_FEATURES_ENABLED
-ARG NEXT_PUBLIC_INVITATION_CODE_ENABLED
-ARG NODE_ENV
-
-ENV AUTH_SECRET=${AUTH_SECRET} \
-  AUTH_URL=${AUTH_URL} \
-  LIVEKIT_AGENT_NAME=${LIVEKIT_AGENT_NAME} \
-  LIVEKIT_API_KEY=${LIVEKIT_API_KEY} \
-  LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET} \
-  LIVEKIT_URL=${LIVEKIT_URL} \
-  NEXT_PUBLIC_BACKEND_API_URL=${NEXT_PUBLIC_BACKEND_API_URL} \
-  NEXT_PUBLIC_CDN_URL=${NEXT_PUBLIC_CDN_URL} \
-  NEXT_PUBLIC_FIREBASE_CONFIG=${NEXT_PUBLIC_FIREBASE_CONFIG} \
-  NEXT_PUBLIC_INTERCOM_APP_ID=${NEXT_PUBLIC_INTERCOM_APP_ID} \
-  NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN=${NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN} \
-  NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL} \
-  NEXT_PUBLIC_WHATSAPP_FEATURES_ENABLED=${NEXT_PUBLIC_WHATSAPP_FEATURES_ENABLED} \
-  NEXT_PUBLIC_INVITATION_CODE_ENABLED=${NEXT_PUBLIC_INVITATION_CODE_ENABLED} \
-  NODE_ENV=${NODE_ENV}
-
+FROM node:krypton-alpine AS builder
 WORKDIR /app
 
-# Install runtime dependencies and python compatibility
-RUN apk add --no-cache dumb-init python3 \
+RUN apk add --no-cache libc6-compat python3 \
   && ln -sf python3 /usr/bin/python
 
-# Create non-root user
-RUN addgroup --system --gid 1001 nodejs && \
-    adduser --system --uid 1001 nextjs
+COPY --from=dependencies /app/node_modules ./node_modules
+COPY . .
+RUN mkdir -p public
 
-# Copy standalone output from builder
-COPY --from=builder --chown=nextjs:nodejs /app/web/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/web/.next/static ./web/.next/static
-COPY --from=builder --chown=nextjs:nodejs /app/web/public ./web/public
+# Build-time public configuration is mounted without persisting it in an image layer.
+ARG BUILD_ENV_DIGEST
+RUN --mount=type=secret,id=build_env,required=true \
+  test -n "$BUILD_ENV_DIGEST" \
+  && . /run/secrets/build_env \
+  && yarn build
 
-# Set environment variables
+FROM node:krypton-alpine AS runtime
+WORKDIR /app
+
+RUN apk add --no-cache libc6-compat
+
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
+ENV HOSTNAME=0.0.0.0
+ENV PORT=8080
 
-# Switch to non-root user for security
-USER nextjs
+COPY --from=builder --chown=node:node /app/public ./public
+COPY --from=builder --chown=node:node /app/.next/standalone ./
+COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 
-# Use dumb-init to handle signals properly
-ENTRYPOINT ["dumb-init", "--"]
+USER node
 
 EXPOSE 8080
 
-# Start the application
-CMD ["node", "web/server.js"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||'8080')+'/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+
+CMD ["node", "server.js"]

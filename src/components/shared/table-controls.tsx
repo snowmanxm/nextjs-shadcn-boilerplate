@@ -105,9 +105,13 @@ export function SortableTableHead<TSortBy extends string>({
   const isActive = tableState.sortBy === sortBy;
 
   return (
-    <TableHead>
+    <TableHead
+      aria-sort={isActive ? (tableState.sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+    >
       <Button
         type="button"
+        variant="ghost"
+        size="sm"
         className="inline-flex items-center gap-2 font-medium text-foreground"
         onClick={() => tableState.toggleSort(sortBy)}
       >
@@ -168,6 +172,7 @@ export function TableActions({
 }
 
 export function TablePaginator({
+  idPrefix = 'table',
   limit,
   onLimitChange,
   onPageChange,
@@ -175,6 +180,7 @@ export function TablePaginator({
   total,
   visibleCount,
 }: {
+  idPrefix?: string;
   limit: number;
   onLimitChange: (limit: number) => void;
   onPageChange: (page: number) => void;
@@ -196,6 +202,12 @@ export function TablePaginator({
     setPageInput(String(currentPage));
   }, [currentPage]);
 
+  useEffect(() => {
+    if (page > pageCount) {
+      onPageChange(pageCount);
+    }
+  }, [onPageChange, page, pageCount]);
+
   function handlePageInputSubmit(event: SubmitEvent) {
     event.preventDefault();
     const nextPage = clampPage(parsePositiveInteger(pageInput, currentPage), pageCount);
@@ -210,11 +222,11 @@ export function TablePaginator({
           Showing {start}-{end} of {total}
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          <Label className="text-muted-foreground" htmlFor="table-page-size">
+          <Label className="text-muted-foreground" htmlFor={`${idPrefix}-page-size`}>
             Rows
           </Label>
           <NativeSelect
-            id="table-page-size"
+            id={`${idPrefix}-page-size`}
             value={String(limit)}
             onChange={(value) => onLimitChange(Number(value))}
             options={pageSizeOptions}
@@ -261,11 +273,11 @@ export function TablePaginator({
         className="flex flex-wrap items-center gap-2 md:justify-end"
         onSubmit={(event) => void handlePageInputSubmit(event.nativeEvent as SubmitEvent)}
       >
-        <Label className="text-muted-foreground" htmlFor="table-page-input">
+        <Label className="text-muted-foreground" htmlFor={`${idPrefix}-page-input`}>
           Go to page
         </Label>
         <Input
-          id="table-page-input"
+          id={`${idPrefix}-page-input`}
           className="w-20"
           inputMode="numeric"
           min={1}
@@ -286,7 +298,7 @@ export function TablePaginator({
 export function EmptyTableRow({ colSpan, label }: { colSpan: number; label: string }) {
   return (
     <TableRow>
-      <TableCell className="text-muted-foreground" colSpan={colSpan}>
+      <TableCell className="py-20 text-center text-muted-foreground" colSpan={colSpan}>
         {label}
       </TableCell>
     </TableRow>

@@ -40,7 +40,8 @@ The homepage is a component showcase that demonstrates the available primitives,
 - `yarn dev` starts the local Next.js development server.
 - `yarn build` creates a production build.
 - `yarn start` serves the production build on `PORT` or `3500`.
-- `yarn lint` runs ESLint for `src`.
+- `yarn test` runs unit tests with Vitest.
+- `yarn lint` runs ESLint for `src` with `--max-warnings=0`.
 - `yarn format` formats supported project files.
 - `yarn format:check` checks formatting without writing changes.
 - `yarn rules:sync` regenerates AI rule outputs from `.ai/rules`.
@@ -48,12 +49,13 @@ The homepage is a component showcase that demonstrates the available primitives,
 ## Project Structure
 
 - `src/app` contains App Router pages, layouts, global styles, and app-level providers.
-- `src/api` contains shared request helpers, API feedback events, and React Query setup.
+- `src/api` contains shared request helpers, API feedback events, query keys, and React Query setup.
 - `src/config` contains typed runtime configuration helpers.
+- `src/security` and `src/proxy.ts` configure per-request nonce-based Content Security Policy headers.
 - `src/components/ui` contains reusable UI primitives. Feature code should import controls from this folder instead of native controls or low-level primitive libraries.
-- `src/components/shared` contains composed reusable controls such as debounced inputs, native selects, and table controls.
+- `src/components/shared` contains composed reusable controls such as date pickers, debounced inputs, native selects, and table controls.
 - `src/components/showcase` contains the skeleton homepage showcase.
-- `src/utils` contains framework-light helpers such as `cn`, date formatting, CSV parsing, error extraction, and platform checks.
+- `src/utils` contains framework-light helpers such as `cn`, clipboard copy, date formatting, CSV parsing, error extraction, and platform checks.
 
 ## UI Conventions
 
@@ -72,6 +74,7 @@ Read runtime values through `src/config`. Browser-exposed environment variables 
 Before finalizing meaningful changes, run the relevant checks:
 
 ```bash
+yarn test
 yarn lint
 yarn format:check
 yarn build

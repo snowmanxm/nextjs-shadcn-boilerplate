@@ -1,13 +1,14 @@
 'use client';
 
 import { QueryClientProvider } from '@tanstack/react-query';
+import { ThemeProvider } from 'next-themes';
 import { type PropsWithChildren, useEffect, useState } from 'react';
 
 import { apiErrorEvents, apiMessageEvents, createQueryClient } from '@/api';
 import { Toaster, toast } from '@/components/ui';
 import { extractErrorMessage } from '@/utils';
 
-export function Providers({ children }: PropsWithChildren) {
+export function Providers({ children, nonce }: PropsWithChildren<{ nonce?: string }>) {
   const [queryClient] = useState(() => createQueryClient());
 
   useEffect(() => {
@@ -23,9 +24,15 @@ export function Providers({ children }: PropsWithChildren) {
   }, []);
 
   return (
-    <>
+    <ThemeProvider
+      attribute="class"
+      defaultTheme="light"
+      enableSystem={false}
+      disableTransitionOnChange
+      nonce={nonce}
+    >
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
       <Toaster richColors position="top-right" />
-    </>
+    </ThemeProvider>
   );
 }

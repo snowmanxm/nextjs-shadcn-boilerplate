@@ -1,0 +1,41 @@
+name: Delete Released Work Branch
+
+on:
+  pull_request:
+    branches:
+      - main
+    types:
+      - closed
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  delete-branch:
+    if: >-
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete work branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -eu
+
+          case "$HEAD_BRANCH" in
+            main|staging|develop|preview/*)
+              echo "Protected branch; skipping deletion: $HEAD_BRANCH"
+              exit 0
+              ;;
+          esac
+
+          if ! gh api --method DELETE "repos/$REPOSITORY/git/refs/heads/$HEAD_BRANCH"; then
+            echo "Failed to delete branch '$HEAD_BRANCH'. It may already be deleted or protected."
+            exit 1
+          fi
+
+          echo "Deleted released work branch: $HEAD_BRANCH"

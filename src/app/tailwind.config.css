@@ -1,11 +1,7 @@
-@import 'tailwindcss';
-
 @theme {
   --font-inter: var(--font-inter);
   --font-grotesk: var(--font-grotesk);
 
-  --color-primary: #583cef;
-  --color-secondary: #f1efff;
   --color-secondary-hover: #e4ddff;
   --color-tertiary: #535862;
   --color-quaternary: #a4a7ae;

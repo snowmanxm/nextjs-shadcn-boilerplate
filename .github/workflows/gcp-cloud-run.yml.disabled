@@ -55,8 +55,26 @@ jobs:
 
       - name: Fetch Doppler Secrets
         run: |
-          doppler secrets download --no-file --format yaml > .env.yaml
-          doppler secrets download --format env --no-file | sed -E 's/="((\\.|[^"])*)"/='\''\1'\''/g' | sed 's/\\"/"/g' > .env
+          doppler secrets download --no-file --format yaml > "$RUNNER_TEMP/cloud-run-env.yaml"
+          doppler secrets download --no-file --format json \
+            | jq -r '
+                to_entries[]
+                | select(.key | startswith("NEXT_PUBLIC_"))
+                | "export \(.key)=\(.value | tostring | @sh)"
+              ' > "$RUNNER_TEMP/build-env.sh"
+
+      - name: Build Docker Image
+        run: |
+          set -euo pipefail
+
+          IMAGE="gcr.io/$PROJECT_ID/$SERVICE_BASE_NAME:${{ env.SHORT_SHA }}"
+          BUILD_ENV_DIGEST="$(sha256sum "$RUNNER_TEMP/build-env.sh" | cut -d ' ' -f1)"
+          DOCKER_BUILDKIT=1 docker build \
+            --build-arg "BUILD_ENV_DIGEST=$BUILD_ENV_DIGEST" \
+            --secret id=build_env,src="$RUNNER_TEMP/build-env.sh" \
+            --file deployment/Dockerfile \
+            --tag "$IMAGE" \
+            .
 
       - name: Authenticate with GCP
         uses: google-github-actions/auth@v2
@@ -70,20 +88,10 @@ jobs:
       - name: Configure Docker
         run: gcloud auth configure-docker --quiet
 
-      - name: Build and Push Docker Image
+      - name: Push Docker Image
         run: |
-          if [ -f .env ]; then
-            export $(grep -v '^#' .env | xargs)
-          fi
-
-          BUILD_ARGS=""
-          for var in $(grep -v '^#' .env | cut -d '=' -f1); do
-            BUILD_ARGS+="--build-arg $var=${!var} "
-          done
-
           IMAGE="gcr.io/$PROJECT_ID/$SERVICE_BASE_NAME:${{ env.SHORT_SHA }}"
-          docker build -f deployment/Dockerfile -t $IMAGE $BUILD_ARGS .
-          docker push $IMAGE
+          docker push "$IMAGE"
 
       - name: Deploy to Cloud Run
         run: |
@@ -94,7 +102,7 @@ jobs:
             --allow-unauthenticated \
             --memory 4Gi \
             --cpu 2 \
-            --env-vars-file .env.yaml
+            --env-vars-file "$RUNNER_TEMP/cloud-run-env.yaml"
 
       - name: Send Slack Notification
         if: always()

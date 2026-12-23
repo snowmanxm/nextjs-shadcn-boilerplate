@@ -3,37 +3,176 @@ name: Run Tests
 on:
   pull_request:
     branches:
-      - develop
+      - main
+      - staging
+
+permissions:
+  contents: read
 
 env:
   NODE_OPTIONS: '--max_old_space_size=8192'
-  DOPPLER_PROJECT_NAME: ${{ secrets.DOPPLER_PROJECT_NAME }}
-  DOPPLER_CONFIG_NAME: ${{ secrets.DOPPLER_CONFIG_NAME }}
-  DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
 
 jobs:
-  test:
+  changes:
     runs-on: ubuntu-latest
-    container: node:iron-alpine
-    defaults:
-      run:
-        working-directory: ./
+    outputs:
+      application: ${{ steps.changes.outputs.application }}
 
     steps:
-      - name: Install Python3, Git
-        run: apk add --no-cache gnupg python3 git && ln -sf python3 /usr/bin/python
-
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
 
-      - name: Install Doppler CLI
-        uses: dopplerhq/cli-action@v3
+      - name: Detect application-affecting changes
+        id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          application=false
+
+          git diff --name-only "$BASE_SHA...$HEAD_SHA" > /tmp/changed-files
+
+          while IFS= read -r file; do
+            case "$file" in
+              src/*|public/*|package.json|yarn.lock|.yarnrc.yml|tsconfig.json|vitest.config.*|next.config.*|postcss.config.*|eslint.config.*|components.json|deployment/Dockerfile|.dockerignore|.github/workflows/testing.yml|.github/workflows/gcp-cloud-run.yml*|test/*|tests/*|__tests__/*)
+                application=true
+                break
+                ;;
+            esac
+          done < /tmp/changed-files
+
+          echo "application=$application" >> "$GITHUB_OUTPUT"
+
+      - name: No application checks required
+        if: steps.changes.outputs.application != 'true'
+        run: echo "No application-affecting files changed; validation skipped."
+
+  node-checks:
+    needs: changes
+    if: needs.changes.outputs.application == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: yarn
 
       - name: Install dependencies
         run: yarn --frozen-lockfile
 
-      - name: Run lint
-        run: doppler run --project "$DOPPLER_PROJECT_NAME" --config "$DOPPLER_CONFIG_NAME" -- yarn web:lint
+      - name: Verify pull request jobs have no privileged credentials
+        run: |
+          set -euo pipefail
+          test -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
+          test -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}"
+          test -z "${DOPPLER_TOKEN:-}"
+          test -z "${GOOGLE_APPLICATION_CREDENTIALS:-}"
 
-      - name: Run build
-        run: doppler run --project "$DOPPLER_PROJECT_NAME" --config "$DOPPLER_CONFIG_NAME" -- yarn web:build
+      - name: Run tests
+        run: yarn test
+
+      - name: Run lint
+        run: yarn lint
+
+      - name: Check formatting
+        run: yarn format:check
+
+      - name: Run build with nonsecret configuration
+        env:
+          NEXT_PUBLIC_API_BASE_URL: https://api.example.invalid
+        run: yarn build
+
+  docker-verify:
+    needs: changes
+    if: needs.changes.outputs.application == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Verify credential artifacts cannot enter the runtime image
+        env:
+          BUILD_ENV_SENTINEL: synthetic-build-env-must-not-enter-image
+          CREDENTIAL_SENTINEL: synthetic-gcp-credential-must-not-enter-image
+        run: |
+          set -euo pipefail
+
+          cat > gha-creds-ci-synthetic.json <<EOF
+          {"type":"external_account","sentinel":"$CREDENTIAL_SENTINEL"}
+          EOF
+          cat > "$RUNNER_TEMP/build-env.sh" <<EOF
+          export NEXT_PUBLIC_API_BASE_URL=https://api.example.invalid
+          export CI_BUILD_ENV_SENTINEL=$BUILD_ENV_SENTINEL
+          EOF
+
+          build_env_digest="$(sha256sum "$RUNNER_TEMP/build-env.sh" | cut -d ' ' -f1)"
+          DOCKER_BUILDKIT=1 docker build \
+            --build-arg "BUILD_ENV_DIGEST=$build_env_digest" \
+            --secret id=build_env,src="$RUNNER_TEMP/build-env.sh" \
+            --file deployment/Dockerfile \
+            --tag nextjs-shadcn-runtime-test \
+            .
+          rm -f gha-creds-ci-synthetic.json
+
+          docker run --rm --entrypoint /bin/sh nextjs-shadcn-runtime-test -c '
+            set -eu
+            test -f /app/server.js
+            test -d /app/.next/static
+            test ! -d /app/src
+            test -z "$(find /app -type f -name "gha-creds-*.json" -print -quit)"
+          '
+
+          image_dir="$RUNNER_TEMP/nextjs-shadcn-image"
+          mkdir -p "$image_dir"
+          docker save nextjs-shadcn-runtime-test --output "$image_dir/image.tar"
+          tar -xf "$image_dir/image.tar" -C "$image_dir"
+          if rg --text --fixed-strings "$CREDENTIAL_SENTINEL" "$image_dir"; then
+            echo "::error::Synthetic GCP credential entered the image artifact."
+            exit 1
+          fi
+          if rg --text --fixed-strings "$BUILD_ENV_SENTINEL" "$image_dir"; then
+            echo "::error::BuildKit secret content entered the image artifact."
+            exit 1
+          fi
+
+  test:
+    runs-on: ubuntu-latest
+    needs:
+      - changes
+      - node-checks
+      - docker-verify
+    if: always()
+    steps:
+      - name: Require all CI checks to pass
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          NODE_CHECKS_RESULT: ${{ needs.node-checks.result }}
+          DOCKER_VERIFY_RESULT: ${{ needs.docker-verify.result }}
+        run: |
+          set -euo pipefail
+
+          echo "changes:       $CHANGES_RESULT"
+          echo "node-checks:   $NODE_CHECKS_RESULT"
+          echo "docker-verify: $DOCKER_VERIFY_RESULT"
+
+          if [ "$CHANGES_RESULT" != "success" ]; then
+            exit 1
+          fi
+
+          for result in "$NODE_CHECKS_RESULT" "$DOCKER_VERIFY_RESULT"; do
+            case "$result" in
+              success|skipped) ;;
+              *) exit 1 ;;
+            esac
+          done

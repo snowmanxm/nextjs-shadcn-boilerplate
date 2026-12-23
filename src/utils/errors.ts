@@ -1,20 +1,33 @@
-import { AxiosError } from 'axios';
+import axios from 'axios';
 
 type ErrorPayload = {
+  body?: { error?: unknown; message?: unknown };
   error?: unknown;
   message?: unknown;
 };
 
 export function extractErrorMessage(error: unknown, fallback = 'Something went wrong.'): string {
-  if (error instanceof AxiosError) {
+  if (axios.isAxiosError(error)) {
     const data = error.response?.data as ErrorPayload | string | undefined;
     if (typeof data === 'string') {
       return data;
     }
 
+    // Backend exception envelopes often nest validation details under `body.message`
+    // while top-level `message` is a generic label such as "Bad Request Exception".
+    const detailedMessage = normalizeMessage(data?.body?.message);
+    if (detailedMessage) {
+      return detailedMessage;
+    }
+
     const message = normalizeMessage(data?.message);
     if (message) {
       return message;
+    }
+
+    const detailedErrorMessage = normalizeMessage(data?.body?.error);
+    if (detailedErrorMessage) {
+      return detailedErrorMessage;
     }
 
     const errorMessage = normalizeMessage(data?.error);

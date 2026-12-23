@@ -1,12 +1,13 @@
 import type { Metadata } from 'next';
 import { Geist, Inter, Space_Grotesk } from 'next/font/google';
+import { headers } from 'next/headers';
+import { connection } from 'next/server';
 
 import { cn } from '@/utils/cn';
 
 import { Providers } from './providers';
 
 import './globals.css';
-import './tailwind.config.css';
 
 const geist = Geist({ subsets: ['latin'], variable: '--font-sans' });
 
@@ -22,19 +23,23 @@ const fontSpaceGrotesk = Space_Grotesk({
 });
 
 export const metadata: Metadata = {
-  title: 'Admin Panel',
-  description: 'Unified admin panel for ChatChat, ChatAndBuild, and Living Brain.',
+  title: 'Frontend Skeleton',
+  description:
+    'Next.js frontend skeleton built with Tailwind CSS, Base UI, and shadcn-style primitives.',
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  await connection();
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
+
   return (
-    <html lang="en" className={cn('font-sans', geist.variable)}>
+    <html lang="en" className={cn('font-sans', geist.variable)} suppressHydrationWarning>
       <body className={`${fontInter.variable} ${fontSpaceGrotesk.variable} antialiased`}>
-        <Providers>{children}</Providers>
+        <Providers nonce={nonce}>{children}</Providers>
       </body>
     </html>
   );

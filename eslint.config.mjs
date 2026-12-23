@@ -24,7 +24,6 @@ const eslintConfig = defineConfig([
 
       // Allow console statements
       'no-console': 'off',
-      'react-hooks/rules-of-hooks': 'off',
       'react-hooks/exhaustive-deps': 'off',
       'react-hooks/set-state-in-effect': 'off',
       '@typescript-eslint/no-unused-expressions': 'off',
@@ -81,6 +80,35 @@ const eslintConfig = defineConfig([
             {
               group: ['@base-ui/react', '@base-ui/react/*'],
               message: 'Wrap Base UI through src/components/ui and import from @/components/ui.',
+            },
+            {
+              group: ['@radix-ui/*', 'radix-ui'],
+              message:
+                'Use Base UI primitives wrapped under src/components/ui instead of Radix UI.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/components/ui/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@base-ui/react',
+              message:
+                'Import Base UI primitives from subpath entrypoints like @base-ui/react/dialog.',
+            },
+          ],
+          patterns: [
+            {
+              group: ['@radix-ui/*', 'radix-ui'],
+              message:
+                'Radix UI is disallowed by default in this Base UI skeleton. Use an equivalent @base-ui/react primitive instead.',
             },
           ],
         },

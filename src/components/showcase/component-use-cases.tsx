@@ -5,19 +5,29 @@ import {
   CalendarDaysIcon,
   CheckCircle2Icon,
   ChevronDownIcon,
+  CopyIcon,
   CreditCardIcon,
   Layers3Icon,
   MailIcon,
+  MoonIcon,
   PanelTopIcon,
   SearchIcon,
   Settings2Icon,
   ShieldCheckIcon,
   SparklesIcon,
+  SunIcon,
   Table2Icon,
 } from 'lucide-react';
+import { useTheme } from 'next-themes';
 import { type ReactNode, useState } from 'react';
 
-import { DebouncedInput, NativeSelect, TableActions, TablePaginator } from '@/components/shared';
+import {
+  DateInputPicker,
+  DebouncedInput,
+  NativeSelect,
+  TableActions,
+  TablePaginator,
+} from '@/components/shared';
 import {
   Accordion,
   AccordionContent,
@@ -148,6 +158,7 @@ import {
   TooltipTrigger,
   toast,
 } from '@/components/ui';
+import { copyTextToClipboard } from '@/utils';
 
 const sections = [
   'Foundation',
@@ -169,17 +180,34 @@ const workflowRows = [
 const commandItems = ['Create record', 'Open settings', 'Run export'];
 
 export function ComponentUseCases() {
+  const { resolvedTheme, setTheme } = useTheme();
   const [selectValue, setSelectValue] = useState('weekly');
   const [debouncedValue, setDebouncedValue] = useState('starter');
+  const [selectedDate, setSelectedDate] = useState('2026-07-01');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
+
+  function handleToggleTheme() {
+    const nextTheme = resolvedTheme === 'dark' ? 'light' : 'dark';
+    setTheme(nextTheme);
+    toast(`Switched to ${nextTheme} theme.`);
+  }
+
+  async function handleCopySample() {
+    const copied = await copyTextToClipboard('yarn test && yarn lint && yarn build');
+    if (copied) {
+      toast.success('Validation command copied to clipboard.');
+    } else {
+      toast.error('Clipboard access is unavailable in this environment.');
+    }
+  }
 
   return (
     <main className="min-h-screen overflow-hidden bg-background text-foreground">
       <TooltipProvider>
         <section className="mx-auto flex max-w-7xl flex-col gap-16 px-6 py-10 md:px-10 md:py-14">
-          <Hero />
+          <Hero onToggleTheme={handleToggleTheme} />
 
           <ShowcaseSection
             eyebrow="Foundation"
@@ -187,7 +215,7 @@ export function ComponentUseCases() {
             description="Use structure first: breadcrumbs for orientation, cards for bounded tasks, avatars for people or ownership, and separators for quiet grouping."
           >
             <div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
-              <Card className="border-gray-200 bg-white/85">
+              <Card className="border-border bg-card/85">
                 <CardHeader>
                   <CardTitle>Workspace card</CardTitle>
                   <CardDescription>
@@ -234,7 +262,7 @@ export function ComponentUseCases() {
                 </CardFooter>
               </Card>
 
-              <Card className="border-gray-200 bg-white/75">
+              <Card className="border-border bg-card/75">
                 <CardHeader>
                   <CardTitle>Section rhythm</CardTitle>
                   <CardDescription>Every showcase block has one job.</CardDescription>
@@ -263,7 +291,7 @@ export function ComponentUseCases() {
             description="Pair one primary action with quieter secondary actions. Explain destructive or privileged actions before they happen."
           >
             <div className="grid gap-6 lg:grid-cols-2">
-              <div className="flex flex-wrap items-center gap-3 rounded-[28px] border border-gray-200 bg-white/75 p-5">
+              <div className="flex flex-wrap items-center gap-3 rounded-[28px] border border-border bg-card/75 p-5">
                 <Tooltip>
                   <TooltipTrigger render={<Button />}>Save changes</TooltipTrigger>
                   <TooltipContent>Primary action for this surface.</TooltipContent>
@@ -292,7 +320,7 @@ export function ComponentUseCases() {
                   </AlertDialogContent>
                 </AlertDialog>
               </div>
-              <div className="flex flex-wrap items-center gap-3 rounded-[28px] border border-gray-200 bg-white/75 p-5">
+              <div className="flex flex-wrap items-center gap-3 rounded-[28px] border border-border bg-card/75 p-5">
                 <Badge>Active</Badge>
                 <Badge variant="secondary">Draft</Badge>
                 <Badge variant="outline">Review</Badge>
@@ -304,11 +332,11 @@ export function ComponentUseCases() {
 
           <ShowcaseSection
             eyebrow="Forms"
-            title="Inputs, groups, choices, text areas, OTP, and debounced search"
+            title="Inputs, groups, choices, text areas, OTP, date picker, and debounced search"
             description="Prefer composed form primitives from `components/ui` and reusable controls from `components/shared` before feature-local variants."
           >
             <div className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
-              <Card className="border-gray-200 bg-white/85">
+              <Card className="border-border bg-card/85">
                 <CardHeader>
                   <CardTitle>Create record</CardTitle>
                   <CardDescription>
@@ -357,11 +385,11 @@ export function ComponentUseCases() {
                 </CardContent>
               </Card>
 
-              <Card className="border-gray-200 bg-white/85">
+              <Card className="border-border bg-card/85">
                 <CardHeader>
                   <CardTitle>Advanced inputs</CardTitle>
                   <CardDescription>
-                    Grouped controls, OTP entry, and debounced search behavior.
+                    Grouped controls, OTP entry, date picker, and debounced search behavior.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="grid gap-4">
@@ -384,6 +412,14 @@ export function ComponentUseCases() {
                     </InputOTPGroup>
                   </InputOTP>
                   <div className="grid gap-2">
+                    <Label htmlFor="showcase-date-picker">Schedule date</Label>
+                    <DateInputPicker
+                      id="showcase-date-picker"
+                      value={selectedDate}
+                      onChange={setSelectedDate}
+                    />
+                  </div>
+                  <div className="grid gap-2">
                     <Label htmlFor="showcase-debounced">Debounced search</Label>
                     <DebouncedInput
                       id="showcase-debounced"
@@ -393,8 +429,9 @@ export function ComponentUseCases() {
                     />
                   </div>
                   <div className="rounded-2xl bg-muted px-4 py-3 text-sm text-muted-foreground">
-                    Current debounced value:{' '}
-                    <span className="font-medium text-foreground">{debouncedValue}</span>
+                    Debounced: <span className="font-medium text-foreground">{debouncedValue}</span>{' '}
+                    · Date:{' '}
+                    <span className="font-medium text-foreground">{selectedDate || 'none'}</span>
                   </div>
                 </CardContent>
               </Card>
@@ -406,7 +443,7 @@ export function ComponentUseCases() {
             title="Data tables, loading rows, and pagination"
             description="Tables should make scanning easy, keep controls close, and preserve pagination/search state in the feature implementation."
           >
-            <Card className="border-gray-200 bg-white/85">
+            <Card className="border-border bg-card/85">
               <CardHeader>
                 <CardTitle>Operational table</CardTitle>
                 <CardDescription>
@@ -490,7 +527,7 @@ export function ComponentUseCases() {
             description="Use tabs for parallel views, accordion/collapsible for progressive disclosure, and command/menu primitives for action discovery."
           >
             <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
-              <Card className="border-gray-200 bg-white/85">
+              <Card className="border-border bg-card/85">
                 <CardHeader>
                   <CardTitle>Tabbed detail panel</CardTitle>
                   <CardDescription>Keep related views in one task area.</CardDescription>
@@ -524,13 +561,13 @@ export function ComponentUseCases() {
                 </CardContent>
               </Card>
 
-              <Card className="border-gray-200 bg-white/85">
+              <Card className="border-border bg-card/85">
                 <CardHeader>
                   <CardTitle>Command and menu actions</CardTitle>
                   <CardDescription>Compact action discovery for dense surfaces.</CardDescription>
                 </CardHeader>
                 <CardContent className="grid gap-4">
-                  <Command className="border border-gray-200">
+                  <Command className="border border-border">
                     <CommandInput placeholder="Search commands..." />
                     <CommandList>
                       <CommandEmpty>No command found.</CommandEmpty>
@@ -583,7 +620,7 @@ export function ComponentUseCases() {
             description="Use overlays for scoped decisions and contextual tools without losing page context."
           >
             <div className="grid gap-6 lg:grid-cols-3">
-              <Card className="border-gray-200 bg-white/85">
+              <Card className="border-border bg-card/85">
                 <CardHeader>
                   <CardTitle>Dialogs and sheets</CardTitle>
                   <CardDescription>Modal decisions and side panels.</CardDescription>
@@ -621,7 +658,7 @@ export function ComponentUseCases() {
                 </CardContent>
               </Card>
 
-              <Card className="border-gray-200 bg-white/85">
+              <Card className="border-border bg-card/85">
                 <CardHeader>
                   <CardTitle>Contextual overlays</CardTitle>
                   <CardDescription>Popover and hover card primitives.</CardDescription>
@@ -654,7 +691,7 @@ export function ComponentUseCases() {
                 </CardContent>
               </Card>
 
-              <Card className="border-gray-200 bg-white/85">
+              <Card className="border-border bg-card/85">
                 <CardHeader>
                   <CardTitle>Calendar and select</CardTitle>
                   <CardDescription>Date and option picking primitives.</CardDescription>
@@ -704,24 +741,35 @@ export function ComponentUseCases() {
                   <ProgressValue />
                 </Progress>
               </div>
-              <Card className="border-gray-200 bg-white/85">
+              <Card className="border-border bg-card/85">
                 <CardHeader>
-                  <CardTitle>Loading and toast states</CardTitle>
+                  <CardTitle>Loading, clipboard, and toast states</CardTitle>
                   <CardDescription>
-                    Use skeletons before content shape is available.
+                    Use skeletons before content shape is available, and global toasts for async
+                    feedback.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <Skeleton className="h-4 w-full" />
                   <Skeleton className="h-4 w-5/6" />
                   <Skeleton className="h-4 w-2/3" />
-                  <Button
-                    className="mt-2"
-                    variant="outline"
-                    onClick={() => toast.success('Toast feedback is wired through providers.')}
-                  >
-                    Trigger toast
-                  </Button>
+                  <div className="flex flex-wrap gap-2 pt-2">
+                    <Button
+                      variant="outline"
+                      onClick={() => toast.success('Toast feedback is wired through providers.')}
+                    >
+                      Trigger toast
+                    </Button>
+                    <Button variant="outline" onClick={() => void handleCopySample()}>
+                      <CopyIcon />
+                      Copy command
+                    </Button>
+                    <Button variant="outline" onClick={handleToggleTheme}>
+                      <MoonIcon className="dark:hidden" />
+                      <SunIcon className="hidden dark:inline" />
+                      Toggle theme
+                    </Button>
+                  </div>
                 </CardContent>
               </Card>
             </div>
@@ -749,7 +797,7 @@ export function ComponentUseCases() {
   );
 }
 
-function Hero() {
+function Hero({ onToggleTheme }: { onToggleTheme: () => void }) {
   return (
     <div className="grid min-h-[72vh] gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:items-center">
       <header className="max-w-2xl">
@@ -765,16 +813,18 @@ function Hero() {
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
           <Button size="lg">Start a surface</Button>
-          <Button size="lg" variant="outline">
-            Scan sections
+          <Button size="lg" variant="outline" onClick={onToggleTheme}>
+            <MoonIcon className="dark:hidden" />
+            <SunIcon className="hidden dark:inline" />
+            Toggle theme
           </Button>
         </div>
       </header>
 
       <div className="relative">
         <div className="absolute -inset-8 rounded-full bg-primary/10 blur-3xl" />
-        <div className="relative overflow-hidden rounded-[36px] border border-gray-200 bg-white/90 p-6 shadow-[0_32px_100px_rgba(15,23,42,0.10)]">
-          <div className="flex items-center justify-between border-b border-gray-200 pb-4">
+        <div className="relative overflow-hidden rounded-[36px] border border-border bg-card/90 p-6 shadow-[0_32px_100px_rgba(15,23,42,0.10)]">
+          <div className="flex items-center justify-between border-b border-border pb-4">
             <div>
               <p className="text-sm font-semibold">Skeleton workspace</p>
               <p className="mt-1 text-sm text-muted-foreground">Full primitive reference</p>
@@ -834,7 +884,7 @@ function FoundationTile({
   title: string;
 }) {
   return (
-    <div className="rounded-[24px] border border-gray-200 bg-white/80 p-5">
+    <div className="rounded-[24px] border border-border bg-card/80 p-5">
       <Icon className="size-5 text-primary" />
       <p className="mt-5 text-sm font-semibold">{title}</p>
       <p className="mt-2 text-sm leading-6 text-muted-foreground">{text}</p>

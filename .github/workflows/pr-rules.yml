@@ -9,16 +9,55 @@ on:
 jobs:
   enforce-pr-rules:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
-      - name: Check PR base branch and enforce rules
-        run: |
-          TARGET_BRANCH="${{ github.base_ref }}"
-          SOURCE_BRANCH="${{ github.head_ref }}"
+      - name: Checkout work branch for promotion validation
+        if: vars.ENFORCE_STAGING_PROMOTION == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
 
-          if [[ "$TARGET_BRANCH" == "staging" && "$SOURCE_BRANCH" != "develop" ]]; then
-            echo "PR to 'staging' must come from 'develop'."
+      - name: Fetch staging branch for promotion validation
+        if: vars.ENFORCE_STAGING_PROMOTION == 'true'
+        run: git fetch --no-tags origin staging
+
+      - name: Check PR base branch and enforce rules
+        env:
+          ENFORCE_STAGING_PROMOTION: ${{ vars.ENFORCE_STAGING_PROMOTION }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          SOURCE_BRANCH: ${{ github.head_ref }}
+          SOURCE_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          TARGET_BRANCH: ${{ github.base_ref }}
+          TARGET_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -eu
+
+          if [[ "$SOURCE_REPOSITORY" != "$TARGET_REPOSITORY" ]]; then
+            echo "Pull requests must originate from a branch in this repository."
             exit 1
-          elif [[ "$TARGET_BRANCH" == "main" && "$SOURCE_BRANCH" != "staging" ]]; then
-            echo "PR to 'main' must come from 'staging'."
+          fi
+
+          case "$SOURCE_BRANCH" in
+            develop|preview/*)
+              echo "Branch '$SOURCE_BRANCH' cannot be merged into '$TARGET_BRANCH'."
+              exit 1
+              ;;
+          esac
+
+          if [[ "$SOURCE_BRANCH" == "staging" && "$TARGET_BRANCH" == "main" ]]; then
+            echo "Pull requests from 'staging' to 'main' are not allowed."
+            exit 1
+          fi
+
+          if [[ "$TARGET_BRANCH" != "main" || "$ENFORCE_STAGING_PROMOTION" != "true" ]]; then
+            exit 0
+          fi
+
+          if ! git merge-base --is-ancestor "$HEAD_SHA" origin/staging; then
+            echo "The exact PR head commit must be merged into staging before main."
+            echo "Merge commit $HEAD_SHA into staging, verify the deployment, and rerun this check."
             exit 1
           fi
