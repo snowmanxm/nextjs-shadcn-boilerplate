@@ -3,7 +3,7 @@ import { Geist, Inter, Space_Grotesk } from 'next/font/google';
 import { headers } from 'next/headers';
 import { connection } from 'next/server';
 
-import { cn } from '@/utils/cn';
+import { cn } from '@/utils';
 
 import { Providers } from './providers';
 

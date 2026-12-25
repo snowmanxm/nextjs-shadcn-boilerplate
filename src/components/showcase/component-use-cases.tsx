@@ -22,11 +22,16 @@ import { useTheme } from 'next-themes';
 import { type ReactNode, useState } from 'react';
 
 import {
+  AppAlert,
+  AppDialog,
+  ConfirmDialog,
   DateInputPicker,
   DebouncedInput,
   NativeSelect,
+  QueryErrorAlert,
   TableActions,
   TablePaginator,
+  useConfirm,
 } from '@/components/shared';
 import {
   Accordion,
@@ -178,15 +183,23 @@ const workflowRows = [
 ];
 
 const commandItems = ['Create record', 'Open settings', 'Run export'];
+const sampleQueryError = new Error('Upstream service returned 503 Service Unavailable.');
 
 export function ComponentUseCases() {
   const { resolvedTheme, setTheme } = useTheme();
+  const confirm = useConfirm();
   const [selectValue, setSelectValue] = useState('weekly');
   const [debouncedValue, setDebouncedValue] = useState('starter');
   const [selectedDate, setSelectedDate] = useState('2026-07-01');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
+  const [appDialogOpen, setAppDialogOpen] = useState(false);
+  const [appDialogBusy, setAppDialogBusy] = useState(false);
+  const [appDialogName, setAppDialogName] = useState('Production key');
+  const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
+  const [confirmDialogLoading, setConfirmDialogLoading] = useState(false);
+  const [isRetryingQuery, setIsRetryingQuery] = useState(false);
 
   function handleToggleTheme() {
     const nextTheme = resolvedTheme === 'dark' ? 'light' : 'dark';
@@ -201,6 +214,41 @@ export function ComponentUseCases() {
     } else {
       toast.error('Clipboard access is unavailable in this environment.');
     }
+  }
+
+  async function handleImperativeConfirm() {
+    const confirmed = await confirm({
+      title: 'Archive sample item?',
+      description: 'Imperative confirmations resolve a promise via ConfirmDialogProvider.',
+      confirmLabel: 'Archive',
+      confirmVariant: 'destructive',
+    });
+    if (confirmed) {
+      toast.success('Confirmed via useConfirm().');
+    }
+  }
+
+  async function handleAppDialogSave() {
+    setAppDialogBusy(true);
+    await new Promise((resolve) => window.setTimeout(resolve, 900));
+    setAppDialogBusy(false);
+    setAppDialogOpen(false);
+    toast.success(`Saved "${appDialogName || 'Untitled'}" via AppDialog.`);
+  }
+
+  async function handleDeclarativeConfirm() {
+    setConfirmDialogLoading(true);
+    await new Promise((resolve) => window.setTimeout(resolve, 700));
+    setConfirmDialogLoading(false);
+    setConfirmDialogOpen(false);
+    toast.success('Deleted item via ConfirmDialog.');
+  }
+
+  async function handleRetryQuery() {
+    setIsRetryingQuery(true);
+    await new Promise((resolve) => window.setTimeout(resolve, 600));
+    setIsRetryingQuery(false);
+    toast.success('Retried query from QueryErrorAlert.');
   }
 
   return (
@@ -622,12 +670,14 @@ export function ComponentUseCases() {
             <div className="grid gap-6 lg:grid-cols-3">
               <Card className="border-border bg-card/85">
                 <CardHeader>
-                  <CardTitle>Dialogs and sheets</CardTitle>
-                  <CardDescription>Modal decisions and side panels.</CardDescription>
+                  <CardTitle>Dialogs, sheets, and shared modal templates</CardTitle>
+                  <CardDescription>
+                    Prefer AppDialog and ConfirmDialog / useConfirm for consistent busy locks.
+                  </CardDescription>
                 </CardHeader>
                 <CardContent className="flex flex-wrap gap-3">
                   <Dialog>
-                    <DialogTrigger render={<Button />}>Open dialog</DialogTrigger>
+                    <DialogTrigger render={<Button variant="outline" />}>Raw dialog</DialogTrigger>
                     <DialogContent>
                       <DialogHeader>
                         <DialogTitle>Confirm component pattern</DialogTitle>
@@ -655,6 +705,63 @@ export function ComponentUseCases() {
                       </SheetFooter>
                     </SheetContent>
                   </Sheet>
+                  <Button onClick={() => setAppDialogOpen(true)}>Open AppDialog</Button>
+                  <Button variant="destructive" onClick={() => setConfirmDialogOpen(true)}>
+                    ConfirmDialog
+                  </Button>
+                  <Button variant="secondary" onClick={() => void handleImperativeConfirm()}>
+                    Confirm via hook
+                  </Button>
+
+                  <AppDialog
+                    open={appDialogOpen}
+                    onOpenChange={setAppDialogOpen}
+                    title="Create API key"
+                    description="AppDialog locks close actions and hides the close button while busy."
+                    size="md"
+                    busy={appDialogBusy}
+                    footer={
+                      <>
+                        <Button
+                          variant="outline"
+                          disabled={appDialogBusy}
+                          onClick={() => setAppDialogOpen(false)}
+                        >
+                          Cancel
+                        </Button>
+                        <Button disabled={appDialogBusy} onClick={() => void handleAppDialogSave()}>
+                          {appDialogBusy ? 'Saving…' : 'Save'}
+                        </Button>
+                      </>
+                    }
+                  >
+                    <div className="grid gap-2">
+                      <Label htmlFor="showcase-app-dialog-name">Key label</Label>
+                      <Input
+                        id="showcase-app-dialog-name"
+                        disabled={appDialogBusy}
+                        value={appDialogName}
+                        onChange={(event) => setAppDialogName(event.target.value)}
+                      />
+                    </div>
+                  </AppDialog>
+
+                  <ConfirmDialog
+                    open={confirmDialogOpen}
+                    onOpenChange={setConfirmDialogOpen}
+                    title="Revoke sample key?"
+                    description="Declarative ConfirmDialog supports extra details and async loading lock."
+                    details={
+                      <div className="rounded-lg border border-border bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+                        Target: <span className="font-medium text-foreground">{appDialogName}</span>
+                      </div>
+                    }
+                    confirmLabel="Revoke"
+                    confirmLoadingLabel="Revoking…"
+                    confirmVariant="destructive"
+                    loading={confirmDialogLoading}
+                    onConfirm={handleDeclarativeConfirm}
+                  />
                 </CardContent>
               </Card>
 
@@ -736,6 +843,25 @@ export function ComponentUseCases() {
                     Destructive alerts should explain the blocked action without exposing internals.
                   </AlertDescription>
                 </Alert>
+                <AppAlert
+                  icon={<SparklesIcon />}
+                  title="Shared AppAlert template"
+                  description="Standardizes icon, title, description, and inline action layout across features."
+                  action={
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => toast('AppAlert inline action triggered.')}
+                    >
+                      Inspect
+                    </Button>
+                  }
+                />
+                <QueryErrorAlert
+                  error={sampleQueryError}
+                  isRetrying={isRetryingQuery}
+                  onRetry={() => void handleRetryQuery()}
+                />
                 <Progress value={68}>
                   <ProgressLabel>Migration coverage</ProgressLabel>
                   <ProgressValue />

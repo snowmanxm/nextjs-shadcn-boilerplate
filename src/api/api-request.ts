@@ -1,10 +1,27 @@
-import axios, { type AxiosInstance, type AxiosRequestConfig, type AxiosResponse } from 'axios';
+import axios, {
+  AxiosHeaders,
+  type AxiosInstance,
+  type AxiosRequestConfig,
+  type AxiosResponse,
+} from 'axios';
 
 import { getApiBaseUrl } from '@/config';
-import { extractPayloadMessage } from '@/utils';
+import { extractPayloadMessage, joinUrl } from '@/utils';
 
 import { apiErrorEvents } from './api-error-events';
 import { apiMessageEvents } from './api-message-events';
+
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+let currentCsrfToken: string | null = null;
+
+export function setApiCsrfToken(token: string | null): void {
+  currentCsrfToken = token?.trim() || null;
+}
+
+export function getApiCsrfToken(): string | null {
+  return currentCsrfToken;
+}
 
 export type ApiRequestTarget = { baseUrl?: string };
 
@@ -45,6 +62,7 @@ export function getApiErrorStatus(error: unknown): number | null {
 export function createApiClient(config?: AxiosRequestConfig): AxiosInstance {
   return axios.create({
     timeout: 300_000,
+    withCredentials: true,
     headers: {
       'Cache-Control': 'no-cache',
       'Content-Type': 'application/json',
@@ -92,6 +110,18 @@ export function rejectApiClientError(error: unknown): Promise<never> {
 
 export const apiClient = createApiClient();
 
+apiClient.interceptors.request.use((config) => {
+  const method = (config.method ?? 'GET').toUpperCase();
+  if (MUTATING_METHODS.has(method) && currentCsrfToken) {
+    const headers = AxiosHeaders.from(config.headers);
+    if (!headers.has('X-CSRF-Token')) {
+      headers.set('X-CSRF-Token', currentCsrfToken);
+    }
+    config.headers = headers;
+  }
+  return config;
+});
+
 apiClient.interceptors.response.use((response) => {
   emitApiResponseMessage(response);
   return response;
@@ -105,10 +135,9 @@ export async function executeApiRequest<TResponse>(
   const { body, data, quietStatuses, target, ...axiosOptions } = options;
   const requestConfig: InternalApiRequestConfig = {
     ...axiosOptions,
-    baseURL: resolveApiBaseUrl(target),
     data: body ?? data,
     quietStatuses,
-    url: path,
+    url: joinUrl(resolveApiBaseUrl(target), path),
   };
   const response = await client.request<TResponse>(requestConfig);
 

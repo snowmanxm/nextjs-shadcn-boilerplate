@@ -1,5 +1,7 @@
 import type { NextConfig } from 'next';
 
+import { joinUrl } from './src/utils/url';
+
 const securityHeaders = [
   {
     key: 'X-Frame-Options',
@@ -26,8 +28,21 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        source: '/((?!_next/static|_next/image|favicon.ico).*)',
+        source: '/((?!api|_next/static|_next/image|favicon.ico).*)',
         headers: securityHeaders,
+      },
+    ];
+  },
+  async rewrites() {
+    if (process.env.NODE_ENV !== 'development') {
+      return [];
+    }
+
+    const backendApiUrl = process.env.BACKEND_API_URL ?? 'http://127.0.0.1:5000';
+    return [
+      {
+        source: '/api/:path*',
+        destination: joinUrl(backendApiUrl, '/api/:path*'),
       },
     ];
   },

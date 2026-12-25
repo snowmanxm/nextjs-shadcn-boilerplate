@@ -49,13 +49,14 @@ The homepage is a component showcase that demonstrates the available primitives,
 ## Project Structure
 
 - `src/app` contains App Router pages, layouts, global styles, and app-level providers.
-- `src/api` contains shared request helpers, API feedback events, query keys, and React Query setup.
-- `src/config` contains typed runtime configuration helpers.
+- `src/api` contains shared request helpers (cookie sessions, opt-in CSRF header, `quietStatuses`), API feedback events, query keys, and React Query setup.
+- `src/queries` contains reusable TanStack React Query hooks (`useQuery`/`useMutation`). Feature components import data hooks from `@/queries` rather than `@tanstack/react-query` directly.
+- `src/config` contains typed runtime configuration helpers (`NEXT_PUBLIC_API_BASE_URL` defaults to `/api` with dev proxy rewrites to `BACKEND_API_URL`).
 - `src/security` and `src/proxy.ts` configure per-request nonce-based Content Security Policy headers.
 - `src/components/ui` contains reusable UI primitives. Feature code should import controls from this folder instead of native controls or low-level primitive libraries.
-- `src/components/shared` contains composed reusable controls such as date pickers, debounced inputs, native selects, and table controls.
+- `src/components/shared` contains composed reusable controls and templates (`AppAlert`/`QueryErrorAlert`, `AppDialog`, `ConfirmDialog`/`useConfirm`, `DateInputPicker`, `DebouncedInput`, `NativeSelect`, and table controls).
 - `src/components/showcase` contains the skeleton homepage showcase.
-- `src/utils` contains framework-light helpers such as `cn`, clipboard copy, date formatting, CSV parsing, error extraction, and platform checks.
+- `src/utils` contains framework-light helpers such as `cn`, URL joining & redirect sanitization (`url.ts`), clipboard copy, date formatting, CSV parsing, RFC 9457 / NestJS error extraction, and platform checks.
 
 ## UI Conventions
 

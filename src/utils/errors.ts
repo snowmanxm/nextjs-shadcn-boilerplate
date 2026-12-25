@@ -1,12 +1,49 @@
 import axios from 'axios';
 
+export interface ProblemDetails {
+  type: string;
+  title: string;
+  status: number;
+  detail: string;
+  instance?: string;
+  [key: string]: unknown;
+}
+
 type ErrorPayload = {
   body?: { error?: unknown; message?: unknown };
+  detail?: unknown;
+  title?: unknown;
   error?: unknown;
   message?: unknown;
 };
 
+export function extractProblemDetails(error: unknown): ProblemDetails | null {
+  if (!axios.isAxiosError(error)) {
+    return null;
+  }
+
+  const data = error.response?.data;
+  if (
+    data &&
+    typeof data === 'object' &&
+    'type' in data &&
+    'status' in data &&
+    'detail' in data &&
+    typeof (data as ProblemDetails).type === 'string' &&
+    typeof (data as ProblemDetails).detail === 'string'
+  ) {
+    return data as ProblemDetails;
+  }
+
+  return null;
+}
+
 export function extractErrorMessage(error: unknown, fallback = 'Something went wrong.'): string {
+  const problem = extractProblemDetails(error);
+  if (problem?.detail) {
+    return problem.detail;
+  }
+
   if (axios.isAxiosError(error)) {
     const data = error.response?.data as ErrorPayload | string | undefined;
     if (typeof data === 'string') {

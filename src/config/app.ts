@@ -1,11 +1,14 @@
 export const APP_ENV = {
-  API_BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL ?? '',
+  API_BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL ?? '/api',
 } as const;
 
 export function getApiBaseUrl(): string {
-  if (!APP_ENV.API_BASE_URL) {
-    throw new Error('Missing NEXT_PUBLIC_API_BASE_URL');
-  }
+  return APP_ENV.API_BASE_URL || '/api';
+}
 
-  return APP_ENV.API_BASE_URL;
+/**
+ * Server-only backend origin used by Next.js Server Components and dev rewrites.
+ */
+export function getBackendApiUrl(): string {
+  return process.env.BACKEND_API_URL ?? 'http://127.0.0.1:5000';
 }

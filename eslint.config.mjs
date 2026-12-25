@@ -2,6 +2,90 @@ import nextVitals from 'eslint-config-next/core-web-vitals';
 import nextTs from 'eslint-config-next/typescript';
 import { defineConfig, globalIgnores } from 'eslint/config';
 
+const restrictedUiImportPaths = [
+  {
+    name: 'cmdk',
+    message: 'Use the Command primitives from @/components/ui instead.',
+  },
+  {
+    name: 'input-otp',
+    message: 'Use the Input OTP primitives from @/components/ui instead.',
+  },
+  {
+    name: 'react-day-picker',
+    message: 'Use the Calendar primitive from @/components/ui instead.',
+  },
+  {
+    name: 'sonner',
+    message: 'Use the toast from @/components/ui instead.',
+  },
+  {
+    name: 'toast',
+    message: 'Use the toast from @/components/ui instead.',
+  },
+];
+
+const restrictedUiImportPatterns = [
+  {
+    group: ['@base-ui/react', '@base-ui/react/*'],
+    message: 'Wrap Base UI through src/components/ui and import from @/components/ui.',
+  },
+  {
+    group: ['@radix-ui/*', 'radix-ui'],
+    message: 'Use Base UI primitives wrapped under src/components/ui instead of Radix UI.',
+  },
+];
+
+const restrictedTanStackQueryImport = {
+  name: '@tanstack/react-query',
+  message:
+    'Do not import @tanstack/react-query directly outside src/queries. Add a reusable query/mutation hook under src/queries and import from @/queries instead.',
+};
+
+const restrictedAlertModalImportPaths = [
+  {
+    name: '@/components/ui',
+    importNames: [
+      'Alert',
+      'AlertTitle',
+      'AlertDescription',
+      'AlertAction',
+      'Dialog',
+      'DialogClose',
+      'DialogContent',
+      'DialogDescription',
+      'DialogFooter',
+      'DialogHeader',
+      'DialogOverlay',
+      'DialogPortal',
+      'DialogTitle',
+      'DialogTrigger',
+      'AlertDialog',
+      'AlertDialogAction',
+      'AlertDialogCancel',
+      'AlertDialogContent',
+      'AlertDialogDescription',
+      'AlertDialogFooter',
+      'AlertDialogHeader',
+      'AlertDialogMedia',
+      'AlertDialogOverlay',
+      'AlertDialogPortal',
+      'AlertDialogTitle',
+      'AlertDialogTrigger',
+    ],
+    message:
+      'Use AppAlert/QueryErrorAlert, AppDialog, or ConfirmDialog/useConfirm from @/components/shared instead of raw Alert, Dialog, or AlertDialog primitives.',
+  },
+];
+
+const restrictedAlertModalImportPatterns = [
+  {
+    group: ['@/components/ui/alert', '@/components/ui/dialog', '@/components/ui/alert-dialog'],
+    message:
+      'Use AppAlert/QueryErrorAlert, AppDialog, or ConfirmDialog/useConfirm from @/components/shared instead of raw Alert, Dialog, or AlertDialog primitives.',
+  },
+];
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -49,44 +133,55 @@ const eslintConfig = defineConfig([
   },
   {
     files: ['src/**/*.{ts,tsx}'],
-    ignores: ['src/components/ui/**/*.{ts,tsx}'],
+    ignores: [
+      'src/components/ui/**/*.{ts,tsx}',
+      'src/components/shared/**/*.{ts,tsx}',
+      'src/components/showcase/**/*.{ts,tsx}',
+      'src/queries/**/*.{ts,tsx}',
+      'src/api/query-client.ts',
+      'src/app/providers.tsx',
+      '**/*.test.{ts,tsx}',
+    ],
     rules: {
       'no-restricted-imports': [
         'error',
         {
           paths: [
-            {
-              name: 'cmdk',
-              message: 'Use the Command primitives from @/components/ui instead.',
-            },
-            {
-              name: 'input-otp',
-              message: 'Use the Input OTP primitives from @/components/ui instead.',
-            },
-            {
-              name: 'react-day-picker',
-              message: 'Use the Calendar primitive from @/components/ui instead.',
-            },
-            {
-              name: 'sonner',
-              message: 'Use the toast from @/components/ui instead.',
-            },
-            {
-              name: 'toast',
-              message: 'Use the toast from @/components/ui instead.',
-            },
+            ...restrictedUiImportPaths,
+            restrictedTanStackQueryImport,
+            ...restrictedAlertModalImportPaths,
           ],
-          patterns: [
-            {
-              group: ['@base-ui/react', '@base-ui/react/*'],
-              message: 'Wrap Base UI through src/components/ui and import from @/components/ui.',
-            },
-            {
-              group: ['@radix-ui/*', 'radix-ui'],
-              message:
-                'Use Base UI primitives wrapped under src/components/ui instead of Radix UI.',
-            },
-          ],
+          patterns: [...restrictedUiImportPatterns, ...restrictedAlertModalImportPatterns],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/components/shared/**/*.{ts,tsx}', 'src/components/showcase/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [...restrictedUiImportPaths, restrictedTanStackQueryImport],
+          patterns: restrictedUiImportPatterns,
+        },
+      ],
+    },
+  },
+  {
+    files: [
+      'src/queries/**/*.{ts,tsx}',
+      'src/api/query-client.ts',
+      'src/app/providers.tsx',
+      '**/*.test.{ts,tsx}',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [...restrictedUiImportPaths, ...restrictedAlertModalImportPaths],
+          patterns: [...restrictedUiImportPatterns, ...restrictedAlertModalImportPatterns],
         },
       ],
     },
@@ -103,6 +198,7 @@ const eslintConfig = defineConfig([
               message:
                 'Import Base UI primitives from subpath entrypoints like @base-ui/react/dialog.',
             },
+            restrictedTanStackQueryImport,
           ],
           patterns: [
             {

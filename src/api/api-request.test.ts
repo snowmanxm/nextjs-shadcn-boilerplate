@@ -2,7 +2,15 @@ import { AxiosError, AxiosHeaders, type InternalAxiosRequestConfig } from 'axios
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { apiErrorEvents } from './api-error-events';
-import { ApiClientError, getApiErrorStatus, rejectApiClientError } from './api-request';
+import {
+  ApiClientError,
+  apiClient,
+  executeApiRequest,
+  getApiCsrfToken,
+  getApiErrorStatus,
+  rejectApiClientError,
+  setApiCsrfToken,
+} from './api-request';
 
 function createAxiosHttpError(status: number, quietStatuses?: readonly number[]): AxiosError {
   const config = {
@@ -27,6 +35,7 @@ function createAxiosHttpError(status: number, quietStatuses?: readonly number[])
 
 describe('api-request', () => {
   afterEach(() => {
+    setApiCsrfToken(null);
     vi.restoreAllMocks();
   });
 
@@ -58,5 +67,46 @@ describe('api-request', () => {
     expect(getApiErrorStatus(new ApiClientError('Network Error', 0, null))).toBe(0);
     expect(getApiErrorStatus(createAxiosHttpError(422))).toBe(422);
     expect(getApiErrorStatus(new Error('Generic'))).toBeNull();
+  });
+
+  it('joins target baseUrl with leading-slash paths without dropping prefixes', async () => {
+    const adapter = vi.fn(async (config: InternalAxiosRequestConfig) => ({
+      config,
+      data: { ok: true },
+      headers: {},
+      status: 200,
+      statusText: 'OK',
+    }));
+
+    const result = await executeApiRequest<{ ok: boolean }>(apiClient, '/users', {
+      adapter,
+      target: { baseUrl: '/api/v1' },
+    });
+
+    expect(result).toEqual({ ok: true });
+    expect(adapter).toHaveBeenCalledTimes(1);
+    expect(adapter.mock.calls[0]?.[0].url).toBe('/api/v1/users');
+  });
+
+  it('attaches X-CSRF-Token on mutating requests when configured, and skips GET', async () => {
+    setApiCsrfToken('csrf-secret-token');
+    expect(getApiCsrfToken()).toBe('csrf-secret-token');
+
+    const seenHeaders: Array<string | undefined> = [];
+    const adapter = vi.fn(async (config: InternalAxiosRequestConfig) => {
+      seenHeaders.push(AxiosHeaders.from(config.headers).get('X-CSRF-Token') as string | undefined);
+      return {
+        config,
+        data: { ok: true },
+        headers: {},
+        status: 200,
+        statusText: 'OK',
+      };
+    });
+
+    await executeApiRequest(apiClient, '/items', { adapter, method: 'GET' });
+    await executeApiRequest(apiClient, '/items', { adapter, method: 'POST', body: { name: 'a' } });
+
+    expect(seenHeaders).toEqual([undefined, 'csrf-secret-token']);
   });
 });

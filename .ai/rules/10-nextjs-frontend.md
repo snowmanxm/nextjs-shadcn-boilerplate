@@ -22,10 +22,10 @@ Applies to: `src/**/*.ts`, `src/**/*.tsx`
 
 - MUST use the existing app infrastructure before adding custom infrastructure.
 - MUST put app-wide client providers in `src/app/providers.tsx` and compose them from `src/app/layout.tsx`; do not create parallel provider roots.
-- MUST use `@tanstack/react-query` for server/cache-backed data fetching, mutations, cache invalidation, loading, and error state. Do not implement server data flows with raw `useEffect` + `useState` unless the data is truly local UI state.
+- MUST use `@tanstack/react-query` for server/cache-backed data fetching, mutations, cache invalidation, loading, and error state, wrapped in reusable hooks under `src/queries` (do not import `@tanstack/react-query` directly in feature components). Do not implement server data flows with raw `useEffect` + `useState` unless the data is truly local UI state.
 - MUST use the shared API layer under `src/api` for HTTP requests, API feedback events, and query client setup. Do not create feature-local Axios/fetch clients, interceptors, event buses, or toast pipelines.
 - MUST keep runtime configuration in `src/config` and read env values through typed config helpers; do not read scattered `process.env.*` values inside components.
-- SHOULD keep query keys centralized when a feature has cache invalidation or shared list/detail queries.
+- SHOULD keep query keys centralized under `src/api/query-keys.ts` when a feature has cache invalidation or shared list/detail queries.
 
 ## Tailwind and shadcn-style UI
 
@@ -37,7 +37,7 @@ Applies to: `src/**/*.ts`, `src/**/*.tsx`
 - MUST NOT import native browser controls, `@base-ui/react/*`, Radix primitives, `cmdk`, `input-otp`, `react-day-picker`, or other low-level primitive libraries directly in feature components when an equivalent `src/components/ui` component exists.
 - MUST extend `src/components/ui` first when a shared primitive is missing, then export it from `src/components/ui/index.ts`; feature components should not define one-off primitive variants locally.
 - MUST export every same-folder public primitive from `src/components/ui/index.ts`.
-- MUST use reusable controls from `src/components/shared` for common table/search/select patterns before adding feature-local copies.
+- MUST use reusable controls and templates from `src/components/shared` (`AppAlert`/`QueryErrorAlert`, `AppDialog`, `ConfirmDialog`/`useConfirm`, `DateInputPicker`, `DebouncedInput`, `NativeSelect`, table controls) instead of raw `Alert`/`Dialog`/`AlertDialog` primitives or feature-local copies.
 - MUST avoid inline style objects unless dynamic styling cannot be expressed clearly with classes.
 - SHOULD centralize repeated class composition with `cn(...)` from `@/utils/cn` or the `@/utils` barrel.
 

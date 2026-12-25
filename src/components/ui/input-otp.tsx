@@ -9,10 +9,28 @@ import { cn } from '@/utils';
 function InputOTP({
   className,
   containerClassName,
+  defaultValue,
+  value,
+  onChange,
   ...props
 }: React.ComponentProps<typeof OTPInput> & {
   containerClassName?: string;
 }) {
+  const isControlled = value !== undefined;
+  const [internalValue, setInternalValue] = React.useState(() =>
+    typeof defaultValue === 'string' ? defaultValue : '',
+  );
+
+  const handleChange = React.useCallback(
+    (nextValue: string) => {
+      if (!isControlled) {
+        setInternalValue(nextValue);
+      }
+      onChange?.(nextValue);
+    },
+    [isControlled, onChange],
+  );
+
   return (
     <OTPInput
       data-slot="input-otp"
@@ -22,6 +40,8 @@ function InputOTP({
       )}
       spellCheck={false}
       className={cn('disabled:cursor-not-allowed', className)}
+      value={isControlled ? value : internalValue}
+      onChange={handleChange}
       {...props}
     />
   );
